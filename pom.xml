@@ -14,6 +14,10 @@
     <name>api</name>
     <properties>
         <java.version>25</java.version>
+        <!-- local builds use whatever was installed last; CI passes the versions pinned in the pipeline repository's versions.properties -->
+        <jobrunr.version>1.0.0-SNAPSHOT</jobrunr.version>
+        <storage.version>1.0.0-SNAPSHOT</storage.version>
+        <utils.version>1.0.0-SNAPSHOT</utils.version>
         <tika.version>3.2.3</tika.version>
         <spring-ai.version>2.0.1</spring-ai.version>
         <spring-cloud.version>2025.1.4</spring-cloud.version>
@@ -28,7 +32,7 @@
         <dependency>
             <groupId>com.joshlong.mogul</groupId>
             <artifactId>jobrunr</artifactId>
-            <version>1.0.0-SNAPSHOT</version>
+            <version>${jobrunr.version}</version>
         </dependency>
         <dependency>
             <groupId>org.apache.tika</groupId>
@@ -157,7 +161,7 @@
         <dependency>
             <groupId>com.joshlong.mogul</groupId>
             <artifactId>utils</artifactId>
-            <version>1.0.0-SNAPSHOT</version>
+            <version>${utils.version}</version>
         </dependency>
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
@@ -188,7 +192,7 @@
         <dependency>
             <groupId>com.joshlong.mogul</groupId>
             <artifactId>storage</artifactId>
-            <version>1.0.0-SNAPSHOT</version>
+            <version>${storage.version}</version>
         </dependency>
         <dependency>
             <groupId>com.joshlong</groupId>
@@ -339,4 +343,33 @@
             </snapshots>
         </repository>
     </repositories>
+    <profiles>
+        <profile>
+            <!-- CI builds with -Pci, and must never ship a snapshot -->
+            <id>ci</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-enforcer-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>require-release-dependencies</id>
+                                <goals>
+                                    <goal>enforce</goal>
+                                </goals>
+                                <configuration>
+                                    <rules>
+                                        <requireReleaseDeps>
+                                            <message>CI builds against the library versions pinned in the pipeline repository's versions.properties, never a snapshot</message>
+                                        </requireReleaseDeps>
+                                    </rules>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
