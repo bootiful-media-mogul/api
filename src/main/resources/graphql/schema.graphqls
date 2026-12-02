@@ -77,6 +77,9 @@ type PublicationOutcome  {
     # an already-abbreviated, one-line rendition of what actually went out -- the text
     # of the tweet, say. null for the outcomes with nothing worth previewing.
     preview:String
+    # the whole of what went out, untouched -- every line of the post, to read, copy, or
+    # post again. null wherever preview is, and on the oldest outcomes, whose text is lost.
+    content:String
 
 }
 
@@ -304,6 +307,38 @@ type Blog {
     created: DateTime
 }
 
+# a page of a list, newest first (see NewestFirst). to get the page after it, pass its
+# pageInfo.endCursor back as `after`, while pageInfo.hasNextPage. totalCount is every row in
+# the list, not just this page's, and costs a count, so ask for it once, on the first page.
+type PageInfo {
+    hasNextPage: Boolean!
+    hasPreviousPage: Boolean!
+    startCursor: String
+    endCursor: String
+}
+
+type PostConnection {
+    edges: [PostEdge!]!
+    pageInfo: PageInfo!
+    totalCount: Int!
+}
+
+type PostEdge {
+    node: Post!
+    cursor: String!
+}
+
+type EpisodeConnection {
+    edges: [EpisodeEdge!]!
+    pageInfo: PageInfo!
+    totalCount: Int!
+}
+
+type EpisodeEdge {
+    node: Episode!
+    cursor: String!
+}
+
 type Post {
     id :Int
     blogId: Int
@@ -430,10 +465,10 @@ type Query {
     # blogs
     blogById(blogId: Int) : Blog
     blogs: [Blog]
-    # every post, newest first. with a limit and/or offset, one page of them: offset skips that
-    # many of the newest, limit takes that many after it. the clip apps' post picker, which finds
+    # a page of the blog's posts, newest first: `first` of them (50 if not given, at most 100)
+    # after the `after` cursor. the studio's posts and the clip apps' post picker, which finds
     # older ones with search(query, metadata: {type: "post", blogId: ...})
-    blogPostsByBlog (blogId: Int, limit: Int, offset: Int) : [Post]
+    blogPostsByBlog (blogId: Int, first: Int, after: String) : PostConnection
     postById(postId: Int) : Post
 
 
@@ -501,10 +536,10 @@ type Query {
     podcasts: [Podcast]
     podcastEpisodeById(podcastEpisodeId:Int):Episode
     podcastEpisodeSegmentById(podcastEpisodeSegmentId:Int):Segment
-    # every episode, newest first, without segments. with a limit and/or offset, one page of them:
-    # offset skips that many of the newest, limit takes that many after it. the clip apps' picker,
-    # which finds older ones with search(query, metadata: {type: "segment", podcastId: ...})
-    podcastEpisodesByPodcast(podcastId:Int, limit: Int, offset: Int):[Episode]
+    # a page of the podcast's episodes, newest first: `first` of them (50 if not given, at most
+    # 100) after the `after` cursor. the studio's episodes and the clip apps' picker, which finds
+    # older ones with search(query, metadata: {type: "segment", podcastId: ...})
+    podcastEpisodesByPodcast(podcastId:Int, first: Int, after: String): EpisodeConnection
 
     # managedFiles
     managedFileById( managedFileId: Int) : ManagedFile

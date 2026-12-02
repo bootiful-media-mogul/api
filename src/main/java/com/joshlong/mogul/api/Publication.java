@@ -32,11 +32,13 @@ public record Publication(Long mogulId, Long id, String plugin, Date created, Da
 	/**
 	 * the record of one thing a plugin did: a link, and -- when the thing published is
 	 * itself worth a glance, like the text of a tweet -- a short one-line {@code preview}
-	 * of it. the preview is already abbreviated by the time it lands here; see
-	 * {@link PublisherPlugin.PublishContext#PREVIEW_LENGTH}. most outcomes have nothing
-	 * useful to preview and leave it {@code null}.
+	 * of it, and the whole of it as {@code content}. the preview is already abbreviated
+	 * by the time it lands here (see
+	 * {@link PublisherPlugin.PublishContext#PREVIEW_LENGTH}); the content is exactly what
+	 * went out, so it can be read in full, copied, and posted again. most outcomes have
+	 * nothing useful to preview and leave both {@code null}.
 	 */
 	public record Outcome(int id, Date created, boolean success, URL url, String key, String serverErrorMessage,
-			String preview) {
+			String preview, String content) {
 	}
 }

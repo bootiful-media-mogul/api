@@ -1,7 +1,7 @@
 package com.joshlong.mogul.api.podcasts;
 
 import org.jspecify.annotations.Nullable;
-import com.joshlong.mogul.api.Paging;
+import com.joshlong.mogul.api.NewestFirst;
 import com.joshlong.mogul.api.SearchableDeletedEvent;
 import com.joshlong.mogul.api.cleanvoice.AudioCleanedEvent;
 import com.joshlong.mogul.api.cleanvoice.AudioCleaning;
@@ -587,19 +587,24 @@ class DefaultPodcastService implements PodcastService {
 	}
 
 	@Override
-	public Collection<Episode> getNewestPodcastEpisodes(Long podcastId, Paging paging) {
-		var params = new ArrayList<Object>();
+	public List<Episode> getNewestPodcastEpisodes(Long podcastId, NewestFirst page, boolean deep) {
+		var params = new ArrayList<>();
 		params.add(podcastId);
-		params.addAll(paging.params());
-		var sql = " select * from podcast_episode pe where pe.podcast_id = ? order by pe.created desc, pe.id desc "
-				+ paging.sql();
-		var results = new ArrayList<>(this.db //
-			.sql(sql) //
+		params.addAll(page.params());
+		// the extractor keeps the rows in the order the query gives them
+		return new ArrayList<>(this.db //
+			.sql(" select * from podcast_episode pe where pe.podcast_id = ? " + page.sql("pe.created", "pe.id")) //
 			.params(params) //
-			.query(new EpisodeResultSetExtractor(false, this.managedFileService::getManagedFiles)));
-		// the extractor doesn't promise to keep the rows' order
-		results.sort(this.episodeComparator);
-		return results;
+			.query(new EpisodeResultSetExtractor(deep, this.managedFileService::getManagedFiles)));
+	}
+
+	@Override
+	public int countPodcastEpisodes(Long podcastId) {
+		return this.db //
+			.sql("select count(*) from podcast_episode where podcast_id = ?") //
+			.param(podcastId) //
+			.query(Integer.class) //
+			.single();
 	}
 
 	@Override

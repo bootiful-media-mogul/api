@@ -1,17 +1,21 @@
 package com.joshlong.mogul.api.blogs;
 
-import com.joshlong.mogul.api.Paging;
+import com.joshlong.mogul.api.Connection;
+import com.joshlong.mogul.api.NewestFirst;
 import com.joshlong.mogul.api.compositions.Composition;
 import com.joshlong.mogul.api.mogul.MogulService;
 import com.joshlong.mogul.api.notifications.NotificationEvent;
 import com.joshlong.mogul.api.notifications.NotificationEvents;
 import com.joshlong.mogul.utils.DateUtils;
+import graphql.schema.DataFetchingEnvironment;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Controller;
 import org.springframework.util.Assert;
@@ -20,6 +24,7 @@ import java.time.OffsetDateTime;
 import java.util.Collection;
 
 @Controller
+@RegisterReflectionForBinding({ Connection.class, Connection.Edge.class, Connection.PageInfo.class })
 class BlogController {
 
 	private final BlogService service;
@@ -73,9 +78,15 @@ class BlogController {
 	}
 
 	@QueryMapping
-	Collection<Post> blogPostsByBlog(@Argument Long blogId, @Argument Integer limit, @Argument Integer offset) {
+	Connection<Post> blogPostsByBlog(@Argument Long blogId, @Argument @Nullable Integer first,
+			@Argument @Nullable String after, DataFetchingEnvironment environment) {
 		this.ownedBlog(blogId);
-		return this.service.getNewestPostsForBlog(blogId, Paging.of(limit, offset));
+		var page = NewestFirst.of(first, after);
+		var posts = this.service.getNewestPostsForBlog(blogId, page);
+		// counted only when asked for: a client counts once, on its first page
+		var totalCount = environment.getSelectionSet().contains("totalCount") ? this.service.countPostsForBlog(blogId)
+				: null;
+		return page.connection(posts, Post::created, Post::id, totalCount);
 	}
 
 	@MutationMapping

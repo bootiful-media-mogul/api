@@ -1,6 +1,6 @@
 package com.joshlong.mogul.api.podcasts;
 
-import com.joshlong.mogul.api.Paging;
+import com.joshlong.mogul.api.NewestFirst;
 import com.joshlong.mogul.api.compositions.Composition;
 import com.joshlong.mogul.api.managedfiles.ManagedFile;
 
@@ -72,10 +72,15 @@ public interface PodcastService {
 	Collection<Episode> getPodcastEpisodesByPodcast(Long podcastId, boolean deep);
 
 	/**
-	 * the podcast's newest episodes, without their segments: one page of them as
-	 * {@code paging} describes, or all of them when it has no paging.
+	 * a page of the podcast's episodes, newest first and without their segments, with the
+	 * one extra row that tells {@link NewestFirst#connection} there's another page
+	 * @param deep whether to load each episode's managed files (its graphic and produced
+	 * audio), for the whole page at once
 	 */
-	Collection<Episode> getNewestPodcastEpisodes(Long podcastId, Paging paging);
+	List<Episode> getNewestPodcastEpisodes(Long podcastId, NewestFirst page, boolean deep);
+
+	/** how many episodes the podcast has */
+	int countPodcastEpisodes(Long podcastId);
 
 	Podcast createPodcast(Long mogulId, String title);
 

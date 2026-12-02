@@ -1,11 +1,12 @@
 package com.joshlong.mogul.api.blogs;
 
-import com.joshlong.mogul.api.Paging;
+import com.joshlong.mogul.api.NewestFirst;
 import com.joshlong.mogul.api.compositions.Composition;
 import com.joshlong.mogul.api.managedfiles.ManagedFile;
 
 import java.util.Collection;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 
 public interface BlogService {
@@ -19,10 +20,13 @@ public interface BlogService {
 	Collection<Post> getVisiblePostsForBlog(long blogId);
 
 	/**
-	 * the blog's newest posts, one page of them as {@code paging} describes, or all of
-	 * them when it has no paging.
+	 * a page of the blog's posts, newest first, with the one extra row that tells
+	 * {@link NewestFirst#connection} there's another page
 	 */
-	Collection<Post> getNewestPostsForBlog(long blogId, Paging paging);
+	List<Post> getNewestPostsForBlog(long blogId, NewestFirst page);
+
+	/** how many posts the blog has */
+	int countPostsForBlog(long blogId);
 
 	void deletePost(Long postId);
 

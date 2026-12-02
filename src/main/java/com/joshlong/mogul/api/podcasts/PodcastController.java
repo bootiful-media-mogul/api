@@ -1,6 +1,7 @@
 package com.joshlong.mogul.api.podcasts;
 
-import com.joshlong.mogul.api.Paging;
+import com.joshlong.mogul.api.Connection;
+import com.joshlong.mogul.api.NewestFirst;
 import com.joshlong.mogul.api.Transcript;
 import com.joshlong.mogul.api.cleanvoice.CleanvoiceSettings;
 import com.joshlong.mogul.api.compositions.Composition;
@@ -16,6 +17,7 @@ import com.joshlong.mogul.api.transcripts.TranscriptService;
 import com.joshlong.mogul.utils.DateUtils;
 import com.joshlong.mogul.utils.JsonUtils;
 import graphql.schema.DataFetchingEnvironment;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
@@ -29,7 +31,8 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 @Controller
-@RegisterReflectionForBinding({ Map.class, KeptRange.class, SegmentFilters.class })
+@RegisterReflectionForBinding({ Map.class, KeptRange.class, SegmentFilters.class, Connection.class,
+		Connection.Edge.class, Connection.PageInfo.class })
 class PodcastController {
 
 	private final Logger log = LoggerFactory.getLogger(getClass());
@@ -51,18 +54,19 @@ class PodcastController {
 	}
 
 	@QueryMapping
-	Collection<Episode> podcastEpisodesByPodcast(@Argument Long podcastId, @Argument Integer limit,
-			@Argument Integer offset, DataFetchingEnvironment dataFetchingEnvironment) {
-		var graphic = isFieldRequested(dataFetchingEnvironment, "graphic");
-		var segments = isFieldRequested(dataFetchingEnvironment, "segments");
+	Connection<Episode> podcastEpisodesByPodcast(@Argument Long podcastId, @Argument @Nullable Integer first,
+			@Argument @Nullable String after, DataFetchingEnvironment dataFetchingEnvironment) {
 		this.ownedPodcast(podcastId);
-		var paging = Paging.of(limit, offset);
-		// the clip apps' pickers and the paged episodes screen: a page of the newest,
-		// never the
-		// segments
-		if (paging.paged())
-			return this.podcastService.getNewestPodcastEpisodes(podcastId, paging);
-		return this.podcastService.getPodcastEpisodesByPodcast(podcastId, graphic && segments);
+		var page = NewestFirst.of(first, after);
+		// the managed files, for the whole page at once, only for a client that shows
+		// them
+		var deep = isFieldRequested(dataFetchingEnvironment, "edges/node/graphic")
+				|| isFieldRequested(dataFetchingEnvironment, "edges/node/producedAudio");
+		var episodes = this.podcastService.getNewestPodcastEpisodes(podcastId, page, deep);
+		// counted only when asked for: a client counts once, on its first page
+		var totalCount = isFieldRequested(dataFetchingEnvironment, "totalCount")
+				? this.podcastService.countPodcastEpisodes(podcastId) : null;
+		return page.connection(episodes, Episode::created, Episode::id, totalCount);
 	}
 
 	private boolean isFieldRequested(DataFetchingEnvironment env, String fieldName) {

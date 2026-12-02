@@ -124,7 +124,7 @@ public interface PublisherPlugin<T extends Publishable> {
 		 * done here, once, so every plugin's previews look alike and the column can't be
 		 * blown out by one of them.
 		 */
-		static String preview(String preview) {
+		public static String preview(String preview) {
 			if (!StringUtils.hasText(preview))
 				return null;
 			var oneLine = preview.replaceAll("\\s+", " ").trim();
@@ -154,9 +154,9 @@ public interface PublisherPlugin<T extends Publishable> {
 		/**
 		 * for the plugins whose outcome is worth reading and not just following: the
 		 * social posts, where one publish sends different text to each platform and the
-		 * link alone doesn't say which post is which. pass the whole thing; it's
-		 * abbreviated to one short line on the way in, so nothing here has to know how
-		 * much of it the UI can fit.
+		 * link alone doesn't say which post is which. pass the whole thing; it's kept
+		 * whole as the outcome's content and abbreviated to one short line as its
+		 * preview, so nothing here has to know how much of it the UI can fit.
 		 */
 		public PublishContext<T> success(String outcomeKey, URI outcome, String preview) {
 			return this.outcome(outcomeKey, true, outcome, null, preview);
@@ -172,7 +172,8 @@ public interface PublisherPlugin<T extends Publishable> {
 
 		private PublishContext<T> outcome(String outcomeKey, boolean success, URI outcome, String errorMessage,
 				String preview) {
-			this.outcomes.add(new Outcome(outcome, outcomeKey, success, errorMessage, preview(preview)));
+			var content = StringUtils.hasText(preview) ? preview : null;
+			this.outcomes.add(new Outcome(outcome, outcomeKey, success, errorMessage, preview(preview), content));
 			return this;
 		}
 
@@ -181,7 +182,12 @@ public interface PublisherPlugin<T extends Publishable> {
 			return this.outcomes;
 		}
 
-		public record Outcome(URI uri, String key, boolean success, String serverErrorMessage, String preview) {
+		/**
+		 * {@code preview} is the abbreviated, one-line rendition for a list;
+		 * {@code content} is the same text whole and untouched, for reading and copying.
+		 */
+		public record Outcome(URI uri, String key, boolean success, String serverErrorMessage, String preview,
+				String content) {
 		}
 
 	}

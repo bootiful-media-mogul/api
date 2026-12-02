@@ -132,7 +132,7 @@ class PodcastEpisodeFeedTest {
 		var when = new Date(System.currentTimeMillis() - minutesAgo * 60_000L);
 		var outcomes = new ArrayList<Publication.Outcome>();
 		for (var url : urls)
-			outcomes.add(new Publication.Outcome(0, when, true, URI.create(url).toURL(), plugin, null, null));
+			outcomes.add(new Publication.Outcome(0, when, true, URI.create(url).toURL(), plugin, null, null, null));
 		return new Publication(1L, this.counter.incrementAndGet(), plugin, when, when, Map.of(), "", Episode.class,
 				state, outcomes, null);
 	}

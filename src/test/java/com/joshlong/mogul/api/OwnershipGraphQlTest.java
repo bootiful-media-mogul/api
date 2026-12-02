@@ -114,7 +114,7 @@ class OwnershipGraphQlTest {
 
 	@Test
 	void podcastEpisodesByPodcast() {
-		this.refused("query($id:Int){ podcastEpisodesByPodcast(podcastId:$id){ id title } }",
+		this.refused("query($id:Int){ podcastEpisodesByPodcast(podcastId:$id){ edges { node { id title } } } }",
 				Map.of("id", this.podcastId));
 	}
 
@@ -202,7 +202,8 @@ class OwnershipGraphQlTest {
 
 	@Test
 	void blogPostsByBlog() {
-		this.refused("query($id:Int){ blogPostsByBlog(blogId:$id){ id title } }", Map.of("id", this.blogId));
+		this.refused("query($id:Int){ blogPostsByBlog(blogId:$id){ edges { node { id title } } } }",
+				Map.of("id", this.blogId));
 	}
 
 	@Test
@@ -335,16 +336,16 @@ class OwnershipGraphQlTest {
 	// the victim can still do all of it, so the refusals above are about ownership
 	@Test
 	void theOwnerCanStillReadTheirThings() {
-		this.victim.document("query($id:Int){ podcastEpisodesByPodcast(podcastId:$id){ id } }")
+		this.victim.document("query($id:Int){ podcastEpisodesByPodcast(podcastId:$id){ edges { node { id } } } }")
 			.variable("id", this.podcastId)
 			.execute()
-			.path("podcastEpisodesByPodcast")
+			.path("podcastEpisodesByPodcast.edges")
 			.entityList(Map.class)
 			.hasSizeGreaterThan(0);
-		this.victim.document("query($id:Int){ blogPostsByBlog(blogId:$id){ id } }")
+		this.victim.document("query($id:Int){ blogPostsByBlog(blogId:$id){ edges { node { id } } } }")
 			.variable("id", this.blogId)
 			.execute()
-			.path("blogPostsByBlog")
+			.path("blogPostsByBlog.edges")
 			.entityList(Map.class)
 			.hasSizeGreaterThan(0);
 		this.victim.document("query($id:Int){ postById(postId:$id){ title } }")

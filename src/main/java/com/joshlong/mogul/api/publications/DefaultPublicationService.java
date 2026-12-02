@@ -291,9 +291,9 @@ class DefaultPublicationService extends AbstractDomainService<Publishable, Publi
 				.update();
 			pc.outcomes().forEach((outcome) -> {
 				this.db.sql(
-						"insert into publication_outcome(publication_id, success, uri , key ,server_error_message, preview ) values (?,?,?,?,?,?)")
+						"insert into publication_outcome(publication_id, success, uri , key ,server_error_message, preview, content ) values (?,?,?,?,?,?,?)")
 					.params(publicationId, outcome.success(), outcome.uri() != null ? outcome.uri().toString() : null,
-							outcome.key(), outcome.serverErrorMessage(), outcome.preview())
+							outcome.key(), outcome.serverErrorMessage(), outcome.preview(), outcome.content())
 					.update();
 			});
 			this.doNotify(mogulId, publicationId,

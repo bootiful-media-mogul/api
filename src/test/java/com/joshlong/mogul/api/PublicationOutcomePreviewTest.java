@@ -70,12 +70,31 @@ class PublicationOutcomePreviewTest {
 	}
 
 	@Test
+	void theContentIsKeptWholeAndUntouched() {
+		var text = "  first paragraph\n\nsecond paragraph, " + "and then some ".repeat(20) + "\n#spring  ";
+		var pc = PublisherPlugin.PublishContext.of(1L, new Object(), Map.of());
+		pc.success("linkedin", URI_1, text);
+		var outcome = pc.outcomes().getFirst();
+		assertEquals(text, outcome.content(), "the content is exactly what was posted");
+		assertTrue(outcome.preview().endsWith("…"), "while the preview is still abbreviated");
+	}
+
+	@Test
+	void noPreviewMeansNoContent() {
+		var pc = PublisherPlugin.PublishContext.of(1L, new Object(), Map.of());
+		pc.success("twitter", URI_1);
+		pc.success("twitter", URI_1, "   ");
+		pc.outcomes().forEach(o -> assertNull(o.content()));
+	}
+
+	@Test
 	void failuresCanCarryAPreviewToo() {
 		var pc = PublisherPlugin.PublishContext.of(1L, new Object(), Map.of());
 		pc.failure("twitter", "no oauth credentials", "the tweet that didn't go out");
 		var outcome = pc.outcomes().getFirst();
 		assertFalse(outcome.success());
 		assertEquals("the tweet that didn't go out", outcome.preview());
+		assertEquals("the tweet that didn't go out", outcome.content());
 	}
 
 }

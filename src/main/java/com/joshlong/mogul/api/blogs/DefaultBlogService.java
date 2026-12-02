@@ -1,6 +1,6 @@
 package com.joshlong.mogul.api.blogs;
 
-import com.joshlong.mogul.api.Paging;
+import com.joshlong.mogul.api.NewestFirst;
 import com.joshlong.mogul.api.SearchableDeletedEvent;
 import com.joshlong.mogul.api.ai.AiClient;
 import com.joshlong.mogul.api.compositions.Composition;
@@ -116,16 +116,24 @@ class DefaultBlogService implements BlogService {
 	}
 
 	@Override
-	public Collection<Post> getNewestPostsForBlog(long blogId, Paging paging) {
-		var params = new ArrayList<Object>();
+	public List<Post> getNewestPostsForBlog(long blogId, NewestFirst page) {
+		var params = new ArrayList<>();
 		params.add(blogId);
-		params.addAll(paging.params());
-		var sql = POST_SELECT + " where bp.blog_id = ? order by bp.created desc, bp.id desc " + paging.sql();
+		params.addAll(page.params());
 		return this.db //
-			.sql(sql) //
+			.sql(POST_SELECT + " where bp.blog_id = ? " + page.sql("bp.created", "bp.id")) //
 			.params(params) //
 			.query(this.postRowMapper) //
 			.list();
+	}
+
+	@Override
+	public int countPostsForBlog(long blogId) {
+		return this.db //
+			.sql("select count(*) from blog_post where blog_id = ?") //
+			.param(blogId) //
+			.query(Integer.class) //
+			.single();
 	}
 
 	private Collection<Post> postsForBlog(long blogId, boolean visibleOnly) {

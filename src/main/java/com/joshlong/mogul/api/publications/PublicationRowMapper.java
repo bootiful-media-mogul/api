@@ -1,6 +1,7 @@
 package com.joshlong.mogul.api.publications;
 
 import com.joshlong.mogul.api.Publication;
+import com.joshlong.mogul.api.PublisherPlugin;
 import com.joshlong.mogul.utils.JdbcUtils;
 import com.joshlong.mogul.utils.JsonUtils;
 import com.joshlong.mogul.utils.ReflectionUtils;
@@ -28,6 +29,8 @@ class PublicationRowMapper implements RowMapper<Publication> {
 
 	private final Map<Long, List<Publication.Outcome>> publicationToOutcomes = new ConcurrentHashMap<>();
 
+	private final Map<Long, Map<String, String>> publicationToContext = new ConcurrentHashMap<>();
+
 	private final TextEncryptor textEncryptor;
 
 	private final JdbcClient db;
@@ -39,7 +42,8 @@ class PublicationRowMapper implements RowMapper<Publication> {
 				JdbcUtils.url(rs, "uri"), //
 				rs.getString("key"), //
 				rs.getString("server_error_message"), //
-				rs.getString("preview") //
+				rs.getString("preview"), //
+				rs.getString("content") //
 		);
 		return new PublicationOutcome(rs.getLong("publication_id"), outcome);
 	};
@@ -59,6 +63,7 @@ class PublicationRowMapper implements RowMapper<Publication> {
 		Assert.notNull(state, "state must not be null");
 		Assert.notNull(stateEnum, "stateEnum must not be null");
 		var publicationId = rs.getLong("id");
+		this.publicationToContext.put(publicationId, context);
 		var publication = new Publication( //
 				rs.getLong("mogul_id"), //
 				publicationId, //
@@ -96,11 +101,29 @@ class PublicationRowMapper implements RowMapper<Publication> {
 		this.publicationToOutcomes.forEach((publicationId, list) -> {
 			outcomes.stream() //
 				.filter(o -> o.publicationId().equals(publicationId)) //
-				.forEach(o -> list.add(o.outcome()));
+				.forEach(o -> list.add(this.withContent(o.outcome(), this.publicationToContext.get(publicationId))));
 
 			list.sort(Comparator.comparing(Publication.Outcome::created).reversed());
 		});
 
+	}
+
+	/**
+	 * outcomes written before {@code publication_outcome.content} existed have only the
+	 * abbreviated preview. the text that went out is still in the publication's context,
+	 * under the outcome's key (the ayrshare plugins key each platform's post by its
+	 * platform code, and name the outcome the same way). the context also holds settings
+	 * and secrets, so the text is only taken when it abbreviates to exactly the preview
+	 * that was recorded: proof that it's the very thing the outcome previewed.
+	 */
+	static Publication.Outcome withContent(Publication.Outcome outcome, Map<String, String> context) {
+		if (outcome.content() != null || outcome.preview() == null || context == null)
+			return outcome;
+		var candidate = context.get(outcome.key());
+		if (candidate == null || !outcome.preview().equals(PublisherPlugin.PublishContext.preview(candidate)))
+			return outcome;
+		return new Publication.Outcome(outcome.id(), outcome.created(), outcome.success(), outcome.url(), outcome.key(),
+				outcome.serverErrorMessage(), outcome.preview(), candidate);
 	}
 
 	private record PublicationOutcome(Long publicationId, Publication.Outcome outcome) {
