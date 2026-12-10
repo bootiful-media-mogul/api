@@ -40,7 +40,12 @@ class GithubClientLiveTest {
 
 	@Test
 	void publishesPublishesAgainAndUnpublishesAPostExactlyAsWritten() throws Exception {
-		assertTrue(this.github.repositories(this.token).stream().anyMatch(r -> r.fullName().equals(this.repository)),
+		var owner = this.github.owners(this.token).get(0);
+		assertTrue(this.repository.startsWith(owner.login() + "/"), "the test repository should be the token's own");
+		assertTrue(
+				this.github.repositories(this.token, owner)
+					.stream()
+					.anyMatch(r -> r.fullName().equals(this.repository)),
 				"the token should be able to push to " + this.repository);
 
 		var path = "_posts/2026-12-11-mogul-live-test.md";
@@ -71,6 +76,13 @@ class GithubClientLiveTest {
 		assertTrue(this.github.delete(this.token, this.repository, path, "Unpublish again"),
 				"a file that's gone already counts as deleted");
 		// the odd one stays, to look at on GitHub
+
+		// the top of the repository: the folder the odd one went into comes first
+		var top = this.github.folder(this.token, this.repository, "");
+		assertEquals(new GithubClient.Entry("drafts", "drafts", "dir"), top.get(0));
+		assertTrue(top.stream().anyMatch(e -> e.path().equals("README.md") && e.type().equals("file")));
+		assertTrue(this.github.folder(this.token, this.repository, "drafts")
+			.contains(new GithubClient.Entry("café notes.md", odd, "file")));
 	}
 
 }

@@ -83,6 +83,19 @@ type PublicationOutcome  {
 
 }
 
+# something in a folder of a GitHub repository. type is dir or file (or symlink, submodule)
+type GithubEntry {
+    name: String
+    path: String
+    type: String
+}
+
+# an account the GitHub publisher's token can write as: its own, or an organization
+type GithubOwner {
+    login: String
+    organization: Boolean
+}
+
 # a repository the GitHub publisher's token can write to
 type GithubRepository {
     fullName: String
@@ -525,8 +538,13 @@ type Query {
     # settings
     settings: [SettingsPage]
 
-    # the repositories the GitHub publisher's token (in the settings) can write to
-    githubRepositories: [GithubRepository]
+    # who the GitHub publisher's token (in the settings) can write as: its own account, then
+    # its organizations
+    githubOwners: [GithubOwner]
+    # the repositories of one of those that the token can write to, newest pushed first
+    githubRepositories(owner: String, organization: Boolean): [GithubRepository]
+    # what's in a folder (path blank for the top) of one of those repositories, folders first
+    githubFolder(repository: String, path: String): [GithubEntry]
 
     # diagnostics
     serverTime: ServerTime

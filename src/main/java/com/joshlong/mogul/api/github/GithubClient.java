@@ -13,11 +13,13 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriUtils;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +35,8 @@ import java.util.stream.Stream;
  * mogul.
  */
 @Component
-@RegisterReflectionForBinding({ GithubClient.Repository.class, GithubClient.RepositoryFile.class })
+@RegisterReflectionForBinding({ GithubClient.Owner.class, GithubClient.Repository.class,
+		GithubClient.RepositoryFile.class, GithubClient.Entry.class })
 public class GithubClient {
 
 	private static final String API = "https://api.github.com";
@@ -41,8 +44,9 @@ public class GithubClient {
 	// owner/name, as GitHub allows them: letters, digits, and - _ .
 	private static final Pattern REPOSITORY = Pattern.compile("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$");
 
-	// a token sees at most this many pages of repositories, newest pushed first
-	private static final int MAX_REPOSITORY_PAGES = 5;
+	// at most this many pages of 100 of anything: an owner's repositories, newest pushed
+	// first, or a token's organizations
+	private static final int MAX_PAGES = 5;
 
 	private final Logger log = LoggerFactory.getLogger(getClass());
 
@@ -60,12 +64,23 @@ public class GithubClient {
 			.build();
 	}
 
+	/** an account a token can write as: its own, or an organization it belongs to */
+	public record Owner(String login, boolean organization) {
+	}
+
 	/** a repository the token can push to */
 	public record Repository(String fullName, String defaultBranch, boolean isPrivate) {
 	}
 
 	/** a file in a repository, as GitHub has it now */
 	public record RepositoryFile(String path, String sha, URI htmlUrl) {
+	}
+
+	/**
+	 * something in a folder of a repository: a {@code dir} or a {@code file} (or, rarely,
+	 * a {@code symlink} or {@code submodule})
+	 */
+	public record Entry(String name, String path, String type) {
 	}
 
 	/** whether {@code repository} is an {@code owner/name} */
@@ -87,17 +102,46 @@ public class GithubClient {
 		return String.join("/", segments);
 	}
 
-	/** the repositories {@code token} can push to, most recently pushed first */
-	public List<Repository> repositories(String token) {
-		var repositories = new ArrayList<Repository>();
-		for (var page = 1; page <= MAX_REPOSITORY_PAGES; page++) {
-			var json = this.http.get()
-				.uri(URI.create(API + "/user/repos?per_page=100&sort=pushed&page=" + page))
-				.headers(h -> h.setBearerAuth(token))
-				.retrieve()
-				.body(JsonNode.class);
-			if (json == null || !json.isArray() || json.isEmpty())
+	/**
+	 * who {@code token} can write as: its own account first, then the organizations it
+	 * belongs to, by name. each is somewhere to look for a repository, which keeps any
+	 * one list short.
+	 */
+	public List<Owner> owners(String token) {
+		var me = this.http.get()
+			.uri(URI.create(API + "/user"))
+			.headers(h -> h.setBearerAuth(token))
+			.retrieve()
+			.body(JsonNode.class);
+		Assert.state(me != null && me.has("login"), "GitHub didn't say who the token belongs to");
+		var owners = new ArrayList<Owner>();
+		owners.add(new Owner(me.path("login").asString(), false));
+		var organizations = new ArrayList<Owner>();
+		for (var page = 1; page <= MAX_PAGES; page++) {
+			var json = this.page(token, "/user/orgs?per_page=100&page=" + page);
+			for (var org : json)
+				organizations.add(new Owner(org.path("login").asString(), true));
+			if (json.size() < 100)
 				break;
+		}
+		organizations.sort(Comparator.comparing(o -> o.login().toLowerCase()));
+		owners.addAll(organizations);
+		return owners;
+	}
+
+	/**
+	 * the repositories of {@code owner} (the token's own account, or one of its
+	 * organizations) that {@code token} can push to, most recently pushed first
+	 */
+	public List<Repository> repositories(String token, Owner owner) {
+		Assert.state(owner != null && StringUtils.hasText(owner.login()) && !owner.login().contains("/"),
+				"[" + owner + "] isn't an account or an organization");
+		var path = owner.organization()
+				? "/orgs/" + UriUtils.encodePathSegment(owner.login(), StandardCharsets.UTF_8) + "/repos?sort=pushed"
+				: "/user/repos?affiliation=owner&sort=pushed";
+		var repositories = new ArrayList<Repository>();
+		for (var page = 1; page <= MAX_PAGES; page++) {
+			var json = this.page(token, path + "&per_page=100&page=" + page);
 			for (var repo : json) {
 				var permissions = repo.get("permissions");
 				var canPush = permissions != null && permissions.path("push").asBoolean(false);
@@ -109,6 +153,47 @@ public class GithubClient {
 				break;
 		}
 		return repositories;
+	}
+
+	// one page of a list, or none
+	private JsonNode page(String token, String pathAndQuery) {
+		var json = this.http.get()
+			.uri(URI.create(API + pathAndQuery))
+			.headers(h -> h.setBearerAuth(token))
+			.retrieve()
+			.body(JsonNode.class);
+		return json != null && json.isArray() ? json : JsonNodeFactory.instance.arrayNode();
+	}
+
+	/**
+	 * what's in the folder at {@code folder} (blank for the top of the repository),
+	 * folders first, then by name. a folder that isn't there yet is empty: writing a file
+	 * into it makes it.
+	 */
+	public List<Entry> folder(String token, String repository, String folder) {
+		var path = normalizePath(folder);
+		if (StringUtils.hasText(folder) && path == null)
+			return List.of();
+		try {
+			var json = this.http.get()
+				.uri(path == null ? root(repository) : contents(repository, path))
+				.headers(h -> h.setBearerAuth(token))
+				.retrieve()
+				.body(JsonNode.class);
+			// a path to a file answers with the file, and has nothing in it
+			if (json == null || !json.isArray())
+				return List.of();
+			var entries = new ArrayList<Entry>();
+			for (var entry : json)
+				entries.add(new Entry(entry.path("name").asString(), entry.path("path").asString(),
+						entry.path("type").asString()));
+			entries.sort(Comparator.comparing((Entry e) -> !e.type().equals("dir"))
+				.thenComparing(e -> e.name().toLowerCase()));
+			return entries;
+		} //
+		catch (HttpClientErrorException.NotFound notFound) {
+			return List.of();
+		}
 	}
 
 	/** the file at {@code path}, if there is one */
@@ -172,6 +257,11 @@ public class GithubClient {
 	private static RepositoryFile fileFrom(JsonNode json) {
 		return new RepositoryFile(json.path("path").asString(), json.path("sha").asString(),
 				URI.create(json.path("html_url").asString()));
+	}
+
+	private static URI root(String repository) {
+		Assert.state(isRepository(repository), "[" + repository + "] isn't an owner/name");
+		return URI.create(API + "/repos/" + repository.trim() + "/contents");
 	}
 
 	// each segment encoded on its own, so the path's slashes stay slashes

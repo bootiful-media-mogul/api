@@ -45,20 +45,46 @@ class GithubClientTest {
 	}
 
 	@Test
-	void listsOnlyTheRepositoriesTheTokenCanPushTo() {
-		this.github.expect(requestTo("https://api.github.com/user/repos?per_page=100&sort=pushed&page=1"))
+	void listsTheTokensOwnAccountFirstThenItsOrganizationsByName() {
+		this.github.expect(requestTo("https://api.github.com/user"))
+			.andExpect(header("Authorization", "Bearer t0ken"))
+			.andRespond(withSuccess("{ \"login\": \"josh\" }", MediaType.APPLICATION_JSON));
+		this.github.expect(requestTo("https://api.github.com/user/orgs?per_page=100&page=1"))
+			.andRespond(withSuccess("[ { \"login\": \"spring-projects\" }, { \"login\": \"bootiful-media-mogul\" } ]",
+					MediaType.APPLICATION_JSON));
+		assertEquals(List.of(new GithubClient.Owner("josh", false),
+				new GithubClient.Owner("bootiful-media-mogul", true), new GithubClient.Owner("spring-projects", true)),
+				this.client.owners("t0ken"));
+		this.github.verify();
+	}
+
+	@Test
+	void listsOnlyTheRepositoriesOfOneOwnerTheTokenCanPushTo() {
+		this.github
+			.expect(requestTo("https://api.github.com/orgs/spring-projects/repos?sort=pushed&per_page=100&page=1"))
 			.andExpect(header("Authorization", "Bearer t0ken"))
 			.andRespond(withSuccess(
 					"""
-							[ { "full_name": "josh/site", "default_branch": "main", "private": false, "permissions": { "push": true } },
-							  { "full_name": "spring/boot", "default_branch": "main", "private": false, "permissions": { "push": false } },
-							  { "full_name": "josh/drafts", "default_branch": "trunk", "private": true, "permissions": { "push": true } } ]
+							[ { "full_name": "spring-projects/spring-boot", "default_branch": "main", "private": false, "permissions": { "push": false } },
+							  { "full_name": "spring-projects/spring-io", "default_branch": "main", "private": true, "permissions": { "push": true } } ]
 							""",
 					MediaType.APPLICATION_JSON));
-		var repositories = this.client.repositories("t0ken");
+		assertEquals(List.of(new GithubClient.Repository("spring-projects/spring-io", "main", true)),
+				this.client.repositories("t0ken", new GithubClient.Owner("spring-projects", true)));
 		this.github.verify();
-		assertEquals(List.of(new GithubClient.Repository("josh/site", "main", false),
-				new GithubClient.Repository("josh/drafts", "trunk", true)), repositories);
+
+		// the token's own account: only what it owns, not everything it can see
+		this.github.reset();
+		this.github
+			.expect(requestTo("https://api.github.com/user/repos?affiliation=owner&sort=pushed&per_page=100&page=1"))
+			.andRespond(withSuccess(
+					"""
+							[ { "full_name": "josh/site", "default_branch": "main", "private": false, "permissions": { "push": true } } ]
+							""",
+					MediaType.APPLICATION_JSON));
+		assertEquals(List.of(new GithubClient.Repository("josh/site", "main", false)),
+				this.client.repositories("t0ken", new GithubClient.Owner("josh", false)));
+		this.github.verify();
 	}
 
 	@Test
@@ -127,6 +153,38 @@ class GithubClientTest {
 			.andExpect(method(HttpMethod.GET))
 			.andRespond(withStatus(HttpStatus.NOT_FOUND));
 		assertTrue(this.client.file("t0ken", "josh/site", "my posts/café.md").isEmpty());
+		this.github.verify();
+	}
+
+	@Test
+	void listsAFolderFoldersFirstAndAFolderThatIsntThereYetAsEmpty() {
+		this.github.expect(requestTo("https://api.github.com/repos/josh/site/contents"))
+			.andExpect(header("Authorization", "Bearer t0ken"))
+			.andRespond(withSuccess("""
+					[ { "name": "README.md", "path": "README.md", "type": "file" },
+					  { "name": "_posts", "path": "_posts", "type": "dir" },
+					  { "name": "about.md", "path": "about.md", "type": "file" },
+					  { "name": "Assets", "path": "Assets", "type": "dir" } ]
+					""", MediaType.APPLICATION_JSON));
+		assertEquals(
+				List.of(new GithubClient.Entry("_posts", "_posts", "dir"),
+						new GithubClient.Entry("Assets", "Assets", "dir"),
+						new GithubClient.Entry("about.md", "about.md", "file"),
+						new GithubClient.Entry("README.md", "README.md", "file")),
+				this.client.folder("t0ken", "josh/site", ""));
+		this.github.verify();
+
+		this.github.reset();
+		this.github.expect(requestTo(CONTENTS + "content/new")).andRespond(withStatus(HttpStatus.NOT_FOUND));
+		assertTrue(this.client.folder("t0ken", "josh/site", "/content/new/").isEmpty());
+		this.github.verify();
+
+		// a file has nothing in it, and a path that isn't one isn't asked about at all
+		this.github.reset();
+		this.github.expect(requestTo(CONTENTS + "README.md"))
+			.andRespond(withSuccess(file("README.md", "abc"), MediaType.APPLICATION_JSON));
+		assertTrue(this.client.folder("t0ken", "josh/site", "README.md").isEmpty());
+		assertTrue(this.client.folder("t0ken", "josh/site", "../etc").isEmpty());
 		this.github.verify();
 	}
 
