@@ -62,16 +62,17 @@ class SettingsController {
 	@QueryMapping
 	List<SettingsPage> settings() {
 		var currentMogulId = this.mogulService.getCurrentMogul().id();
-		// a publisher plugin's settings are all secrets, and are valid by its own rules;
-		// a
-		// category's are typed, and valid when everything it requires has a value
+		// a publisher plugin's settings are valid by its own rules; a category's are
+		// valid
+		// when everything it requires has a value. both are typed
 		var definitions = new HashMap<String, Set<SettingDefinition>>();
 		for (var entry : this.plugins.entrySet())
 			definitions.put(entry.getKey(),
 					entry.getValue()
 						.pluginSettings()
 						.stream()
-						.map(ps -> SettingDefinition.secret(ps.name(), ps.required()))
+						.map(ps -> new SettingDefinition(ps.name(), ps.required(),
+								SettingDefinition.Type.valueOf(ps.type().name()), ps.defaultValue()))
 						.collect(Collectors.toSet()));
 		for (var category : this.categories.orderedStream().toList())
 			definitions.put(category.category(), category.settings());

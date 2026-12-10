@@ -60,7 +60,30 @@ public interface PublisherPlugin<T extends Publishable> {
 
 	boolean unpublish(UnpublishContext<T> uc);
 
-	record PublisherSetting(boolean required, String name) {
+	/**
+	 * one setting a plugin needs. most are credentials, so a setting is a secret unless
+	 * it says otherwise; a {@link Type#BOOLEAN} one is an opt-in that the settings page
+	 * shows as a checkbox, and {@code defaultValue} is what it means while it hasn't been
+	 * set.
+	 */
+	record PublisherSetting(boolean required, String name, Type type, String defaultValue) {
+
+		public PublisherSetting(boolean required, String name) {
+			this(required, name, Type.SECRET, null);
+		}
+
+		public static PublisherSetting bool(String name, boolean defaultValue) {
+			return new PublisherSetting(false, name, Type.BOOLEAN, Boolean.toString(defaultValue));
+		}
+
+		// the settings module's SettingDefinition.Type, by name: it can't be used here
+		// without the settings module and this package each depending on the other
+		public enum Type {
+
+			SECRET, BOOLEAN
+
+		}
+
 	}
 
 	class Context<T> {

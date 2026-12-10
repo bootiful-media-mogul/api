@@ -50,7 +50,15 @@ public abstract class AbstractAyrsharePublisherPlugin<T extends Publishable> imp
 	public Set<PublisherSetting> pluginSettings() {
 		return Set.of(new PublisherSetting(true, API_KEY_SETTING_KEY),
 				new PublisherSetting(false, TWITTER_OAUTH1_API_KEY),
-				new PublisherSetting(false, TWITTER_OAUTH1_API_SECRET));
+				new PublisherSetting(false, TWITTER_OAUTH1_API_SECRET), PublisherSetting.bool(TWITTER_PREMIUM, false));
+	}
+
+	/**
+	 * a post to X past the usual limit goes out as one long post, but only for an account
+	 * the user has said is on Premium: Ayrshare turns long posts down for any other.
+	 */
+	static boolean isTwitterLongPost(String post, boolean twitterPremium) {
+		return twitterPremium && post != null && post.codePointCount(0, post.length()) > TWITTER_LIMIT;
 	}
 
 	@Override
@@ -89,6 +97,9 @@ public abstract class AbstractAyrsharePublisherPlugin<T extends Publishable> imp
 									"X-Twitter-OAuth1-Api-Secret", apiSecret //
 							);
 							postContext.customHeaders(customHeaders);
+							var twitterPremium = Boolean
+								.parseBoolean(this.settings.getValue(context.mogulId(), this.name, TWITTER_PREMIUM));
+							postContext.twitterLongPost(isTwitterLongPost(post, twitterPremium));
 						} //
 						else {
 							context.failure(platform.platformCode().toLowerCase(),

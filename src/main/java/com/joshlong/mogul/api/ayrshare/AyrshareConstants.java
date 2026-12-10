@@ -19,4 +19,13 @@ public class AyrshareConstants {
 
 	public static final String TWITTER_OAUTH1_API_SECRET = "twitterOauth1ApiSecret";
 
+	/**
+	 * an opt-in: the X account is on Premium (or Premium Plus), so its posts may run to
+	 * 25,000 characters instead of {@link #TWITTER_LIMIT}. X doesn't tell us, so the user
+	 * does.
+	 */
+	public static final String TWITTER_PREMIUM = "twitterPremium";
+
+	public static final int TWITTER_LIMIT = 280;
+
 }

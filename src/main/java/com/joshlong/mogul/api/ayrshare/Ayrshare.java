@@ -33,7 +33,12 @@ class Ayrshare {
 	private final Logger log = LoggerFactory.getLogger(getClass());
 
 	Ayrshare(String apiKey) {
-		this.http = RestClient.builder() //
+		this(apiKey, RestClient.builder());
+	}
+
+	// a builder of its own lets a test see what's sent without anything going to Ayrshare
+	Ayrshare(String apiKey, RestClient.Builder builder) {
+		this.http = builder //
 			.baseUrl("https://api.ayrshare.com/api/") //
 			.configureMessageConverters(clientBuilder -> clientBuilder.registerDefaults()
 				.withJsonConverter(new JacksonJsonHttpMessageConverter()))
@@ -72,11 +77,11 @@ class Ayrshare {
 		if (contextConsumer != null)
 			contextConsumer.accept(ctx);
 		return this.doPost(ctx.idempotencyKey.get(), post, platforms, ctx.mediaUris.toArray(new URI[0]),
-				ctx.scheduledDate.get(), ctx.customHeaders);
+				ctx.scheduledDate.get(), ctx.customHeaders, ctx.twitterLongPost.get());
 	}
 
 	private Response doPost(String idempotencyKey, String post, Platform[] platforms, URI[] mediaUris,
-			Instant scheduledDate, final Map<String, String> headers) {
+			Instant scheduledDate, final Map<String, String> headers, boolean twitterLongPost) {
 		Assert.hasText(post, "the post should not be empty!");
 		Assert.state(platforms.length > 0, "there should be at least one platform specified!");
 
@@ -99,6 +104,10 @@ class Ayrshare {
 		var mediaUrlsArray = Stream.of(mediaUris).map(URI::toString).toArray(String[]::new);
 		if (mediaUrlsArray.length > 0) {
 			body.put("mediaUrls", mediaUrlsArray);
+		}
+
+		if (twitterLongPost) {
+			body.put("twitterOptions", Map.of("longPost", true));
 		}
 		var json = this.http.post()
 			.uri("/post") //
