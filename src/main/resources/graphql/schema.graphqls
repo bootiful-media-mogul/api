@@ -83,6 +83,13 @@ type PublicationOutcome  {
 
 }
 
+# a repository the GitHub publisher's token can write to
+type GithubRepository {
+    fullName: String
+    defaultBranch: String
+    isPrivate: Boolean
+}
+
 type SettingsPage {
     valid    : Boolean
     category : String
@@ -517,6 +524,9 @@ type Query {
 
     # settings
     settings: [SettingsPage]
+
+    # the repositories the GitHub publisher's token (in the settings) can write to
+    githubRepositories: [GithubRepository]
 
     # diagnostics
     serverTime: ServerTime
